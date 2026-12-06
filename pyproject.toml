@@ -1,0 +1,10 @@
+[project]
+name = "snapchat-media-merger"
+version = "0.1.0"
+description = "Merge Snapchat overlay PNGs onto their underlying photos and videos."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pillow>=10.0",
+    "imageio-ffmpeg>=0.5",
+]

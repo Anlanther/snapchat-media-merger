@@ -1,0 +1,15 @@
+.devcontainer
+.DS_Store
+downloads/*
+outputs/*
+
+# uv / Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.uv/
+
+# Note: uv.lock and .python-version are intentionally committed for this project.
