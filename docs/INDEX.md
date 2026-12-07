@@ -5,6 +5,6 @@ Keep this file up to date whenever documents are added, renamed, or removed.
 
 ## Root
 
-| Document | Summary |
-| --- | --- |
-| [merge_media.md](./merge_media.md) | Explains how to install and run the script that merges Snapchat overlays with their photos and videos. |
+| Document                           | Summary                                                                                                                  |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| [merge_media.md](./merge_media.md) | How to install and run the overlay merge script, plus its file naming rules, output naming, merge behavior, and options. |

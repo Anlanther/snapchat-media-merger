@@ -23,5 +23,5 @@ These are common instructions for agents used in all of Anlanther's projects.
 ## Project Discovery and Documentation
 
 - Read the project's `README.md` first to understand the project and its conventions if background is needed.
-- When the README points to a documentation index (usually `docs/INDEX.md`), consult that index to find relevant docs, and only open the specific documents it lists as needed for the task.
+- When the README points to a documentation index (usually `docs/index.md`), consult that index to find relevant docs, and only open the specific documents it lists as needed for the task.
 - When the project has task-specific instructions under `.github/instructions/` (for example `angular-instructions.md`), check that directory conditionally and read the relevant file when the current task touches its technology or concern, then follow it in addition to these general guidelines.

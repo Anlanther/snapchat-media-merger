@@ -56,7 +56,7 @@ Rules:
 
 If Step 1 found a docs directory with documents in it:
 
-1. Run the `doc-summariser` skill so `docs/INDEX.md` exists and reflects the current documents.
+1. Run the `doc-summariser` skill so `docs/index.md` exists and reflects the current documents.
    Reuse its conventions and index format exactly; do not hand-write a second index.
 2. `doc-summariser` also writes a README docs pointer, so keep that section if it exists and only tighten it to a single line.
    If it is missing, add a short `## Documentation` section that links the index, for example:
@@ -64,7 +64,7 @@ If Step 1 found a docs directory with documents in it:
    ```md
    ## Documentation
 
-   See [docs/INDEX.md](./docs/INDEX.md) for the full list of documents and summaries.
+   See [docs/index.md](./docs/index.md) for the full list of documents and summaries.
    ```
 
 3. Place this section after the summary and before the run instructions.
@@ -113,7 +113,7 @@ npm run dev
 Before finishing, verify:
 
 1. The README has a title and a one or two sentence summary directly under it.
-2. If docs exist, there is exactly one short section linking `docs/INDEX.md`, and that file exists.
+2. If docs exist, there is exactly one short section linking `docs/index.md`, and that file exists.
 3. If no docs exist, there is no docs section and no broken docs link.
 4. A `## Run` section exists with install and run commands that match the manifest and package manager.
 5. Every command and claim is verifiable in the repo; nothing is invented.

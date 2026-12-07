@@ -1,25 +1,35 @@
 #!/usr/bin/env python3
 """Merge Snapchat `-overlay.png` files onto their matching `-main` photos/videos.
 
-Each subdirectory of the input folder is expected to contain a pair of files:
+The input folder contains files named:
 
-    <name>-main.jpg   (or .jpeg/.png/.webp/.mp4/.mov/.m4v)
-    <name>-overlay.png
+    YYYY-MM-DD_<id>-main.jpg   (or .jpeg/.png/.webp/.mp4/.mov/.m4v)
+    YYYY-MM-DD_<id>-overlay.png
 
+Files are paired when the part before `-main` and `-overlay` is identical.
 The PNG is alpha-composited on top of the main image, or burned into the main
 video, and the result is written to the output folder.
+
+Outputs are named after the date only, for example `2016-09-01.jpg`.
+Additional files for the same date get `-1`, `-2`, and so on:
+`2016-09-01-1.jpg`, `2016-09-01-2.mp4`.
+
+Main files without an overlay are copied through unchanged by default.
+Use `--pairs-only` to output only files that have an overlay.
 
 Usage:
     python merge_media.py
     python merge_media.py --input downloads --output outputs
+    python merge_media.py --pairs-only
 """
 
 from __future__ import annotations
 
 import argparse
+import re
+import shutil
 import subprocess
 import sys
-from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -27,61 +37,92 @@ from PIL import Image, ImageOps
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v"}
+SUPPORTED_EXTENSIONS = IMAGE_EXTENSIONS | VIDEO_EXTENSIONS
 
 MAIN_SUFFIX = "-main"
 OVERLAY_SUFFIX = "-overlay"
+DATE_PATTERN = re.compile(r"^(?P<date>\d{4}-\d{2}-\d{2})_.+$")
 
 
 @dataclass(frozen=True)
-class Pair:
+class Media:
+    key: str
+    date: str
     main: Path
-    overlay: Path
-
-    @property
-    def key(self) -> str:
-        return self.main.stem[: -len(MAIN_SUFFIX)]
+    overlay: Path | None
 
     @property
     def is_video(self) -> bool:
         return self.main.suffix.lower() in VIDEO_EXTENSIONS
 
 
-def find_pairs(directory: Path) -> tuple[list[Pair], list[str]]:
-    """Return the media pairs in `directory` plus any warnings."""
+def _parse_key(stem: str, suffix: str) -> tuple[str, str] | None:
+    """Return the pair key and date for a matching filename stem."""
+    if not stem.lower().endswith(suffix):
+        return None
+
+    key = stem[: -len(suffix)]
+    match = DATE_PATTERN.match(key)
+    if match is None:
+        return None
+    return key, match.group("date")
+
+
+def find_media(input_dir: Path) -> tuple[list[Media], list[str]]:
+    """Return all media in `input_dir` plus any warnings."""
     warnings: list[str] = []
+    mains: dict[str, tuple[str, str, Path]] = {}
     overlays: dict[str, Path] = {}
-    mains: dict[str, Path] = {}
 
-    for path in sorted(directory.iterdir()):
-        if not path.is_file():
+    for path in sorted(input_dir.iterdir()):
+        if not path.is_file() or path.name.startswith("."):
             continue
-        stem_lower = path.stem.lower()
 
-        if stem_lower.endswith(OVERLAY_SUFFIX) and path.suffix.lower() == ".png":
-            key = path.stem[: -len(OVERLAY_SUFFIX)]
-            overlays[key] = path
-        elif stem_lower.endswith(MAIN_SUFFIX) and (
-            path.suffix.lower() in IMAGE_EXTENSIONS
-            or path.suffix.lower() in VIDEO_EXTENSIONS
-        ):
-            key = path.stem[: -len(MAIN_SUFFIX)]
-            if key in mains:
-                warnings.append(
-                    f"multiple main files for '{key}' in {directory}, using {path.name}"
-                )
-            mains[key] = path
+        suffix = path.suffix.lower()
+        if suffix == ".png" and path.stem.lower().endswith(OVERLAY_SUFFIX):
+            parsed = _parse_key(path.stem, OVERLAY_SUFFIX)
+            if parsed is None:
+                warnings.append(f"ignoring unrecognised overlay name: {path.name}")
+                continue
+            key, _ = parsed
+            lookup = key.casefold()
+            if lookup in overlays:
+                warnings.append(f"multiple overlays for '{key}', using {path.name}")
+            overlays[lookup] = path
+            continue
 
-    pairs: list[Pair] = []
-    for key in sorted(mains):
-        if key in overlays:
-            pairs.append(Pair(main=mains[key], overlay=overlays[key]))
-        else:
-            warnings.append(f"no overlay found for {mains[key].name} in {directory}")
+        if suffix not in SUPPORTED_EXTENSIONS:
+            warnings.append(f"ignoring unsupported file: {path.name}")
+            continue
 
-    for key in sorted(set(overlays) - set(mains)):
-        warnings.append(f"no main file found for {overlays[key].name} in {directory}")
+        parsed = _parse_key(path.stem, MAIN_SUFFIX)
+        if parsed is None:
+            warnings.append(f"ignoring unrecognised main name: {path.name}")
+            continue
 
-    return pairs, warnings
+        key, date = parsed
+        lookup = key.casefold()
+        if lookup in mains:
+            warnings.append(f"multiple main files for '{key}', using {path.name}")
+        mains[lookup] = (key, date, path)
+
+    media: list[Media] = []
+    for lookup in sorted(mains):
+        key, date, main_path = mains[lookup]
+        media.append(
+            Media(
+                key=key,
+                date=date,
+                main=main_path,
+                overlay=overlays.get(lookup),
+            )
+        )
+
+    for lookup in sorted(set(overlays) - set(mains)):
+        warnings.append(f"no main file found for {overlays[lookup].name}")
+
+    media.sort(key=lambda item: (item.date, item.key.casefold()))
+    return media, warnings
 
 
 def _flatten_on_white(image: Image.Image) -> Image.Image:
@@ -117,8 +158,7 @@ def _ffmpeg_executable() -> str:
         import imageio_ffmpeg
     except ImportError as error:
         raise RuntimeError(
-            "video support requires the 'imageio-ffmpeg' package: "
-            "run `pip install -r requirements.txt`"
+            "video support requires the 'imageio-ffmpeg' package: run `uv sync`"
         ) from error
 
     return imageio_ffmpeg.get_ffmpeg_exe()
@@ -176,51 +216,54 @@ def merge_video(main_path: Path, overlay_path: Path, output_path: Path) -> None:
     tmp_path.replace(output_path)
 
 
-def output_path_for(pair: Pair, output_dir: Path, used: set[str]) -> Path:
-    """Choose a collision-free output path for a pair."""
-    extension = ".mp4" if pair.is_video else ".jpg"
-    name = pair.key + extension
-    candidate = output_dir / name
-
-    if name.lower() in used:
-        parent = pair.main.parent.name
-        name = f"{pair.key}-{parent}{extension}"
-        candidate = output_dir / name
-        counter = 2
-        while name.lower() in used:
-            name = f"{pair.key}-{parent}-{counter}{extension}"
-            candidate = output_dir / name
-            counter += 1
-
-    used.add(name.lower())
-    return candidate
+def copy_media(main_path: Path, output_path: Path) -> None:
+    """Copy a main file without an overlay, preserving its bytes."""
+    shutil.copy2(main_path, output_path)
 
 
-def iter_pair_directories(input_dir: Path) -> Iterable[Path]:
-    for entry in sorted(input_dir.iterdir()):
-        if entry.is_dir() and not entry.name.startswith("."):
-            yield entry
+def output_extension(media: Media) -> str:
+    """Choose the output extension for a media item."""
+    if media.overlay is None:
+        return media.main.suffix.lower()
+    return ".mp4" if media.is_video else ".jpg"
+
+
+def next_output_path(
+    media: Media, output_dir: Path, date_counts: dict[str, int]
+) -> Path:
+    """Choose a date-based, collision-free output path for a media item."""
+    index = date_counts.get(media.date, 0)
+    date_counts[media.date] = index + 1
+
+    suffix = "" if index == 0 else f"-{index}"
+    name = f"{media.date}{suffix}{output_extension(media)}"
+    return output_dir / name
 
 
 def main(argv: list[str] | None = None) -> int:
     project_dir = Path(__file__).resolve().parent
     parser = argparse.ArgumentParser(
         description=(
-            "Merge each folder's '-overlay.png' onto its '-main' image "
-            "or video and write the result to the outputs directory."
+            "Merge each '-overlay.png' onto its matching '-main' image "
+            "or video and write date-named results to the outputs directory."
         )
     )
     parser.add_argument(
         "--input",
         type=Path,
         default=project_dir / "downloads",
-        help="folder containing the per-post subdirectories (default: ./downloads)",
+        help="folder containing the flat export files (default: ./downloads)",
     )
     parser.add_argument(
         "--output",
         type=Path,
         default=project_dir / "outputs",
         help="folder to write merged media into (default: ./outputs)",
+    )
+    parser.add_argument(
+        "--pairs-only",
+        action="store_true",
+        help="skip main files that do not have a matching overlay",
     )
     args = parser.parse_args(argv)
 
@@ -232,38 +275,59 @@ def main(argv: list[str] | None = None) -> int:
 
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    used_names: set[str] = set()
-    processed = 0
+    media, warnings = find_media(input_dir)
+    for warning in warnings:
+        print(f"warning: {warning}", file=sys.stderr)
+
+    unpaired = sum(1 for item in media if item.overlay is None)
+    if unpaired:
+        action = "skipping" if args.pairs_only else "copying unchanged"
+        print(f"note: {unpaired} main files have no overlay; {action}")
+
+    merged = 0
+    copied = 0
+    skipped = 0
     failed = 0
+    date_counts: dict[str, int] = {}
 
-    for directory in iter_pair_directories(input_dir):
-        pairs, warnings = find_pairs(directory)
-        for warning in warnings:
-            print(f"warning: {warning}", file=sys.stderr)
+    for item in media:
+        if item.overlay is None:
+            if args.pairs_only:
+                skipped += 1
+                continue
 
-        if not pairs:
-            print(f"skip {directory.name}: no matching pairs")
-            continue
-
-        for pair in pairs:
-            destination = output_path_for(pair, output_dir, used_names)
-            kind = "video" if pair.is_video else "image"
-            print(f"merging {kind} {directory.name}/{pair.key} ...", end=" ")
-
+            destination = next_output_path(item, output_dir, date_counts)
+            print(f"copying {item.key} ...", end=" ")
             try:
-                if pair.is_video:
-                    merge_video(pair.main, pair.overlay, destination)
-                else:
-                    merge_image(pair.main, pair.overlay, destination)
+                copy_media(item.main, destination)
             except Exception as error:  # noqa: BLE001 - report and continue
                 failed += 1
                 print("FAILED")
                 print(f"  {error}", file=sys.stderr)
             else:
-                processed += 1
-                print(f"-> {destination.relative_to(output_dir.parent)}")
+                copied += 1
+                print(f"-> {destination.name}")
+            continue
 
-    print(f"\ndone: {processed} merged, {failed} failed")
+        destination = next_output_path(item, output_dir, date_counts)
+        kind = "video" if item.is_video else "image"
+        print(f"merging {kind} {item.key} ...", end=" ")
+        try:
+            if item.is_video:
+                merge_video(item.main, item.overlay, destination)
+            else:
+                merge_image(item.main, item.overlay, destination)
+        except Exception as error:  # noqa: BLE001 - report and continue
+            failed += 1
+            print("FAILED")
+            print(f"  {error}", file=sys.stderr)
+        else:
+            merged += 1
+            print(f"-> {destination.name}")
+
+    print(
+        f"\ndone: {merged} merged, {copied} copied, {skipped} skipped, {failed} failed"
+    )
     return 1 if failed else 0
 
 

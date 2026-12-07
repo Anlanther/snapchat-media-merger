@@ -28,8 +28,8 @@ Do not skip Step 1.
 This step is mandatory and always runs before any generation or edit.
 
 1. Locate the docs directory using the same priority as `doc-summariser`: `docs/`, then `doc/`, then `documentation/`.
-2. Locate the index inside it: `INDEX.md`, then `README.md`.
-3. If neither the docs directory nor an index exists, run the `doc-summariser` skill first to create `docs/` and `docs/INDEX.md`, then continue.
+2. Locate the index inside it: `index.md`, then `INDEX.md`, then `README.md`.
+3. If neither the docs directory nor an index exists, run the `doc-summariser` skill first to create `docs/` and `docs/index.md`, then continue.
 4. Read the index in full.
    Treat it as the catalogue of what already exists.
 5. For every document in the index whose summary is plausibly related to the requested change, open and read the document itself.
@@ -132,7 +132,7 @@ Content rules:
 Documentation is not done until the index reflects reality.
 After any creation, rename, split, or deletion:
 
-1. Run the `doc-summariser` skill (or its Step 2 through Step 4 logic) to update `docs/INDEX.md`.
+1. Run the `doc-summariser` skill (or its Step 2 through Step 4 logic) to update `docs/index.md`.
 2. Ensure every added document has a one-line summary and appears exactly once.
 3. Ensure removed documents are gone from the index and that no index link points at a missing file.
 4. Ensure the README still points at the docs index and that any links to moved or deleted documents are fixed.
@@ -166,11 +166,11 @@ Give a short summary that explains the decision, not just the diff:
 
 ## Decision quick reference
 
-| Situation | Action |
-| --- | --- |
-| Topic already covered, fits the doc's scope | Update in place (Option A) |
-| Doc covers many concerns, new content is distinct | Split into dedicated docs (Option B) |
-| Topic is new and unrelated to existing docs | Create a new doc (Option C) |
-| Change makes a doc fully obsolete or redundant | Delete it, fix links first (Option D) |
-| Doc is partly obsolete but has unique correct info | Update or merge, do not delete |
-| No index exists yet | Run `doc-summariser` first, then decide |
+| Situation                                          | Action                                  |
+| -------------------------------------------------- | --------------------------------------- |
+| Topic already covered, fits the doc's scope        | Update in place (Option A)              |
+| Doc covers many concerns, new content is distinct  | Split into dedicated docs (Option B)    |
+| Topic is new and unrelated to existing docs        | Create a new doc (Option C)             |
+| Change makes a doc fully obsolete or redundant     | Delete it, fix links first (Option D)   |
+| Doc is partly obsolete but has unique correct info | Update or merge, do not delete          |
+| No index exists yet                                | Run `doc-summariser` first, then decide |
